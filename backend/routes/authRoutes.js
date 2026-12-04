@@ -6,6 +6,19 @@ const { authMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
 
+function signSessionToken(user) {
+  return jwt.sign(
+    {
+      userId: user._id,
+      id: user._id,
+      role: user.role,
+      tokenVersion: Number(user.tokenVersion || 0)
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
+
 // Customer Sign Up
 router.post('/signup', async (req, res) => {
   try {
@@ -22,21 +35,18 @@ router.post('/signup', async (req, res) => {
     const user = await User.create({
       name: name.trim(),
       phone: cleanPhone,
-      email: (email || '').trim(),
+      email: (email || '').trim().toLowerCase(),
       passwordHash,
-      role: 'customer'
+      role: 'customer',
+      tokenVersion: 0
     });
-    const token = jwt.sign(
-      { userId: user._id, role: user.role, tokenVersion: user.tokenVersion || 0 },
-      process.env.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
-    res.json({
+    const token = signSessionToken(user);
+    return res.json({
       token,
       user: { id: user._id, name: user.name, phone: user.phone, email: user.email, role: user.role }
     });
   } catch (err) {
-    res.status(500).json({ error: 'Signup failed.' });
+    return res.status(500).json({ error: 'Signup failed.' });
   }
 });
 
@@ -54,30 +64,27 @@ router.post('/login', async (req, res) => {
     if (!user) {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
-    if (user.accountStatus === 'blocked') {
+    const status = String(user.accountStatus || 'active').toLowerCase();
+    if (status === 'blocked' || status === 'suspended') {
       return res.status(403).json({ error: 'Account is blocked. Contact support.' });
     }
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
-    const token = jwt.sign(
-      { userId: user._id, role: user.role, tokenVersion: user.tokenVersion || 0 },
-      process.env.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
-    res.json({
+    const token = signSessionToken(user);
+    return res.json({
       token,
       user: { id: user._id, name: user.name, phone: user.phone, email: user.email, role: user.role }
     });
   } catch (err) {
-    res.status(500).json({ error: 'Login failed.' });
+    return res.status(500).json({ error: 'Login failed.' });
   }
 });
 
 // Get Own Profile (Customer & Admin)
 router.get('/profile', authMiddleware, async (req, res) => {
-  res.json({
+  return res.json({
     id: req.user._id,
     name: req.user.name,
     phone: req.user.phone,
@@ -91,9 +98,9 @@ router.get('/profile', authMiddleware, async (req, res) => {
 router.put('/profile', authMiddleware, async (req, res) => {
   const { name, email } = req.body;
   if (name && name.trim()) req.user.name = name.trim();
-  req.user.email = (email || '').trim();
+  req.user.email = (email || '').trim().toLowerCase();
   await req.user.save();
-  res.json({
+  return res.json({
     message: 'Profile updated successfully!',
     user: {
       id: req.user._id,
@@ -117,11 +124,11 @@ router.put('/change-password', authMiddleware, async (req, res) => {
       return res.status(400).json({ error: 'Current password is incorrect.' });
     }
     req.user.passwordHash = await bcrypt.hash(newPassword, 10);
-    req.user.tokenVersion = (req.user.tokenVersion || 0) + 1;
+    req.user.tokenVersion = Number(req.user.tokenVersion || 0) + 1;
     await req.user.save();
-    res.json({ message: 'Password updated successfully!' });
+    return res.json({ message: 'Password updated successfully!' });
   } catch {
-    res.status(500).json({ error: 'Failed to update password.' });
+    return res.status(500).json({ error: 'Failed to update password.' });
   }
 });
 

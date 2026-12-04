@@ -12,7 +12,7 @@ window.PortalCommon = (function () {
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
-      if (!parsed.token || !parsed.user || Date.now() > parsed.expiresAt) {
+      if (!parsed || !parsed.token || !parsed.user || !parsed.expiresAt || Date.now() > Number(parsed.expiresAt)) {
         localStorage.removeItem(SESSION_KEY);
         return null;
       }
@@ -37,7 +37,7 @@ window.PortalCommon = (function () {
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem('pan_admin_token');
     localStorage.removeItem('pan_admin_user');
-    window.location.href = '/auth/login.html';
+    window.location.replace('/auth/login.html');
   }
 
   function requireAdminAuth() {

@@ -37,7 +37,6 @@
   </div>
 
   <script src="/shared/theme-loader.js"></script>
-  <script src="/shared/theme-loader.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const requestedService = params.get('service');
@@ -49,10 +48,10 @@
         : '/customer/dashboard.html';
     }
 
-    // 30-Minute Auto-Login Redirect
+    // 30-Minute Auto-Login Redirect if already signed in
     const existingUser = window.PortalCommon.getUser();
-    if (existingUser) {
-      window.location.href = getRedirectUrl(existingUser.role);
+    if (existingUser && existingUser.role) {
+      window.location.replace(getRedirectUrl(existingUser.role));
     }
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
@@ -72,9 +71,9 @@
             password: document.getElementById('password').value
           })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
 
-        if (!res.ok) {
+        if (!res.ok || !data.token || !data.user) {
           msg.className = 'alert alert-error';
           msg.textContent = data.error || 'Invalid credentials.';
           btn.disabled = false;
@@ -86,12 +85,13 @@
         msg.className = 'alert alert-success';
         msg.textContent = 'Login successful! Redirecting...';
 
+        const targetUrl = getRedirectUrl(data.user.role);
         setTimeout(() => {
-          window.location.href = getRedirectUrl(data.user.role);
-        }, 500);
-      } catch {
+          window.location.replace(targetUrl);
+        }, 300);
+      } catch (err) {
         msg.className = 'alert alert-error';
-        msg.textContent = 'Server error. Make sure npm start is running.';
+        msg.textContent = 'Server error. Please try again.';
         btn.disabled = false;
         btn.textContent = 'Login';
       }
