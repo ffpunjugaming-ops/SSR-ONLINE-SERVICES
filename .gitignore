@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/bundles/*
+!backend/bundles/.gitkeep
+*.log
