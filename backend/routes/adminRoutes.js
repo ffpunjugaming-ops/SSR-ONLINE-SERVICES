@@ -8,6 +8,7 @@ const { createZipAndClearCustomerFiles } = require('../utils/bundleHelper');
 const router = express.Router();
 const servicesDir = path.join(__dirname, '../../services');
 
+// Allow ?token=... query param for direct ZIP / Image / PDF links from admin.js
 async function adminAuthWithQuery(req, res, next) {
   if (!req.headers.authorization && req.query.token) {
     req.headers.authorization = `Bearer ${req.query.token}`;
@@ -17,11 +18,12 @@ async function adminAuthWithQuery(req, res, next) {
 
 router.use(adminAuthWithQuery);
 
+// 1. Dashboard Stats & Live To-Do Badge
 router.get('/stats', async (req, res) => {
   const paidApps = await Application.find({ paymentStatus: 'Paid' });
-  const todo_count = paidApps.filter(a => a.status === 'Pending').length;
-  const applied_count = paidApps.filter(a => a.status === 'Applied').length;
-  const completed_count = paidApps.filter(a => a.status === 'Completed').length;
+  const todo_count = paidApps.filter((a) => a.status === 'Pending').length;
+  const applied_count = paidApps.filter((a) => a.status === 'Applied').length;
+  const completed_count = paidApps.filter((a) => a.status === 'Completed').length;
   const total_revenue = paidApps.reduce((sum, a) => sum + Number(a.paymentAmount || 0), 0);
 
   res.json({
@@ -35,6 +37,7 @@ router.get('/stats', async (req, res) => {
   });
 });
 
+// 2. Admin To-Do Queue (FIFO - Oldest Pending First)
 router.get('/todo', async (req, res) => {
   const apps = await Application.find({ paymentStatus: 'Paid', status: 'Pending' })
     .populate('userId', 'name phone')
@@ -45,6 +48,7 @@ router.get('/todo', async (req, res) => {
   });
 });
 
+// 3. All Paid Applications (with Search, Status & Service Filters)
 router.get('/applications', async (req, res) => {
   const { search = '', status = 'All', service = 'All' } = req.query;
   const query = { paymentStatus: 'Paid' };
@@ -55,29 +59,32 @@ router.get('/applications', async (req, res) => {
 
   if (search.trim()) {
     const q = search.trim().toLowerCase();
-    apps = apps.filter(a =>
-      (a.uniqueAppId || '').toLowerCase().includes(q) ||
-      (a.userName || '').toLowerCase().includes(q) ||
-      (a.userId?.phone || '').includes(q) ||
-      (a.orderId || '').toLowerCase().includes(q) ||
-      (a.txnRef || '').toLowerCase().includes(q)
+    apps = apps.filter(
+      (a) =>
+        (a.uniqueAppId || '').toLowerCase().includes(q) ||
+        (a.userName || '').toLowerCase().includes(q) ||
+        (a.userId?.phone || '').includes(q) ||
+        (a.orderId || '').toLowerCase().includes(q) ||
+        (a.txnRef || '').toLowerCase().includes(q)
     );
   }
 
   res.json({ applications: apps.map(formatAppForAdmin) });
 });
 
+// 4. Inspect Single Application by Unique App ID (Admin Only)
 router.get('/applications/:uniqueAppId', async (req, res) => {
   const app = await Application.findOne({ uniqueAppId: req.params.uniqueAppId }).populate('userId', 'name phone');
   if (!app) return res.status(404).json({ error: 'Application not found' });
   res.json({ application: formatAppForAdmin(app) });
 });
 
+// 5. Preview / Download Individual Uploaded File (if any remain)
 router.get('/applications/:uniqueAppId/files/:storedName', async (req, res) => {
   const app = await Application.findOne({ uniqueAppId: req.params.uniqueAppId });
   if (!app) return res.status(404).json({ error: 'Application not found' });
 
-  const file = (app.files || []).find(f => f.filename === req.params.storedName);
+  const file = (app.files || []).find((f) => f.filename === req.params.storedName);
   if (!file || !fs.existsSync(file.path)) return res.status(404).json({ error: 'File already bundled into ZIP' });
 
   if (req.query.download === '1') {
@@ -86,6 +93,7 @@ router.get('/applications/:uniqueAppId/files/:storedName', async (req, res) => {
   res.sendFile(path.resolve(file.path));
 });
 
+// 6. Admin-Only ZIP Bundle Download (Auto-Status Pending -> Applied)
 router.get('/applications/:uniqueAppId/download-zip', async (req, res) => {
   const app = await Application.findOne({ uniqueAppId: req.params.uniqueAppId });
   if (!app) return res.status(404).json({ error: 'Application not found' });
@@ -104,6 +112,7 @@ router.get('/applications/:uniqueAppId/download-zip', async (req, res) => {
   res.download(app.zipPath, `${app.uniqueAppId}.zip`);
 });
 
+// 7. Update Tracking & Mark Completed
 router.put('/applications/:uniqueAppId/complete', async (req, res) => {
   const { application_number, tracking_dob, tracking_link } = req.body;
   const app = await Application.findOne({ uniqueAppId: req.params.uniqueAppId });
@@ -117,6 +126,7 @@ router.put('/applications/:uniqueAppId/complete', async (req, res) => {
   res.json({ message: 'Application marked as Completed!' });
 });
 
+// 8. Request Re-upload with Description
 router.post('/applications/:uniqueAppId/request-reupload', async (req, res) => {
   const app = await Application.findOne({ uniqueAppId: req.params.uniqueAppId });
   if (!app) return res.status(404).json({ error: 'Application not found' });
@@ -127,6 +137,7 @@ router.post('/applications/:uniqueAppId/request-reupload', async (req, res) => {
   res.json({ message: 'Re-upload requested.' });
 });
 
+// 9. Folder-Based Service Manager (List, Create, Quick Toggle & Full Edit)
 router.get('/services', async (req, res) => {
   const settings = await Settings.findOne();
   const list = [];
@@ -226,6 +237,7 @@ router.put('/services/:slug/edit', async (req, res) => {
   res.json({ message: `Service "${cfg.serviceName}" updated successfully!`, service: cfg });
 });
 
+// 10. Payment & Site Customizer Settings
 router.get('/settings', async (req, res) => {
   const s = (await Settings.findOne()) || {};
   const services = [];
@@ -264,11 +276,15 @@ router.get('/settings', async (req, res) => {
 
 router.put('/settings/payment', async (req, res) => {
   const { upi_id, upi_merchant_name, test_mode, service_pricing } = req.body;
-  await Settings.findOneAndUpdate({}, {
-    merchantUpi: upi_id,
-    merchantName: upi_merchant_name,
-    testMode: Boolean(test_mode)
-  }, { upsert: true });
+  await Settings.findOneAndUpdate(
+    {},
+    {
+      merchantUpi: upi_id,
+      merchantName: upi_merchant_name,
+      testMode: Boolean(test_mode)
+    },
+    { upsert: true }
+  );
 
   if (Array.isArray(service_pricing)) {
     for (const sp of service_pricing) {
@@ -288,24 +304,38 @@ router.put('/settings/payment', async (req, res) => {
 });
 
 router.put('/settings/site', async (req, res) => {
-  const { site_name, support_whatsapp, support_email, support_phone, support_other_name, support_other_url, primary_color, custom_texts, feature_flags } = req.body;
-  const updated = await Settings.findOneAndUpdate({}, {
-    siteName: site_name,
-    supportWhatsapp: support_whatsapp,
-    supportEmail: support_email,
-    supportPhone: support_phone || '',
-    supportOtherName: support_other_name || '',
-    supportOtherUrl: support_other_url || '',
-    primaryColor: primary_color || '#2563eb',
-    customTexts: custom_texts || {},
-    featureFlags: feature_flags || {}
-  }, { new: true, upsert: true });
+  const {
+    site_name,
+    support_whatsapp,
+    support_email,
+    support_phone,
+    support_other_name,
+    support_other_url,
+    primary_color,
+    custom_texts,
+    feature_flags
+  } = req.body;
+  const updated = await Settings.findOneAndUpdate(
+    {},
+    {
+      siteName: site_name,
+      supportWhatsapp: support_whatsapp,
+      supportEmail: support_email,
+      supportPhone: support_phone || '',
+      supportOtherName: support_other_name || '',
+      supportOtherUrl: support_other_url || '',
+      primaryColor: primary_color || '#2563eb',
+      customTexts: custom_texts || {},
+      featureFlags: feature_flags || {}
+    },
+    { new: true, upsert: true }
+  );
   res.json({ settings: req.body, updated });
 });
 
 function formatAppForAdmin(app) {
   const filesMap = {};
-  (app.files || []).forEach(f => {
+  (app.files || []).forEach((f) => {
     filesMap[f.field] = { storedName: f.filename, originalName: f.filename, size: f.size };
   });
   return {
