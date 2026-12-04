@@ -93,46 +93,47 @@
       const token = encodeURIComponent(C.getToken() || '');
       container.innerHTML = apps
         .map((app) => {
-          const appId = encodeURIComponent(app.unique_app_id);
+          const rawId = app.unique_app_id || app.uniqueAppId || app._id;
+          const encodedId = encodeURIComponent(rawId);
           const isCompleted = app.status === 'Completed';
           return `
-            <div class="app-card" data-app-id="${escapeHtml(app.unique_app_id)}">
+            <div class="app-card" data-app-id="${escapeHtml(rawId)}">
               <div class="app-card-top">
                 <div>
-                  <strong>${escapeHtml(app.unique_app_id)}</strong> — ${escapeHtml(app.service_name || 'Service')}
+                  <strong>${escapeHtml(rawId)}</strong> — ${escapeHtml(app.service_name || app.serviceName || 'Service')}
                   <div class="muted-text">
-                    Customer: <strong>${escapeHtml(app.customer_name)}</strong> (${escapeHtml(app.customer_phone)}) |
-                    Amount: <strong>₹${Number(app.payment_amount || 0)}</strong> |
-                    Order: ${escapeHtml(app.order_id || '-')} | UTR: ${escapeHtml(app.gateway_payment_id || '-')}
+                    Customer: <strong>${escapeHtml(app.customer_name || app.customerName || '-')}</strong> (${escapeHtml(app.customer_phone || app.customerPhone || '-')}) |
+                    Amount: <strong>₹${Number(app.payment_amount ?? app.amountPaid ?? 0)}</strong> |
+                    Order: ${escapeHtml(app.order_id || app.orderId || '-')} | UTR: ${escapeHtml(app.gateway_payment_id || app.utrNumber || '-')}
                   </div>
                 </div>
                 <div>${C.statusBadgeHtml(app.status)}</div>
               </div>
 
               <div class="app-meta-grid">
-                <div><strong>App No:</strong> ${escapeHtml(app.application_number || '-')}</div>
-                <div><strong>Tracking DOB:</strong> ${escapeHtml(app.tracking_dob || '-')}</div>
+                <div><strong>App No:</strong> ${escapeHtml(app.application_number || app.officialAppNo || '-')}</div>
+                <div><strong>Tracking DOB:</strong> ${escapeHtml(app.tracking_dob || app.trackingDob || '-')}</div>
                 <div><strong>Tracking Link:</strong> ${
-                  app.tracking_link
-                    ? `<a href="${escapeHtml(app.tracking_link)}" target="_blank" rel="noopener">Open Link</a>`
+                  app.tracking_link || app.trackingLink
+                    ? `<a href="${escapeHtml(app.tracking_link || app.trackingLink)}" target="_blank" rel="noopener">Open Link</a>`
                     : '-'
                 }</div>
               </div>
 
               <div class="complete-form-box">
-                <input type="text" class="inp-app-no" placeholder="Official Application No." value="${escapeHtml(app.application_number || '')}">
-                <input type="text" class="inp-track-dob" placeholder="Tracking DOB (DD/MM/YYYY)" value="${escapeHtml(app.tracking_dob || '')}">
-                <input type="url" class="inp-track-link" placeholder="Tracking Portal URL (https://...)" value="${escapeHtml(app.tracking_link || '')}">
-                <button type="button" class="btn-complete-app" data-id="${escapeHtml(app.unique_app_id)}">
+                <input type="text" class="inp-app-no" placeholder="Official Application No." value="${escapeHtml(app.application_number || app.officialAppNo || '')}">
+                <input type="text" class="inp-track-dob" placeholder="Tracking DOB (DD/MM/YYYY)" value="${escapeHtml(app.tracking_dob || app.trackingDob || '')}">
+                <input type="url" class="inp-track-link" placeholder="Tracking Portal URL (https://...)" value="${escapeHtml(app.tracking_link || app.trackingLink || '')}">
+                <button type="button" class="btn-complete-app" data-id="${escapeHtml(rawId)}">
                   ${isCompleted ? 'Update Completed' : 'Mark Completed'}
                 </button>
               </div>
 
               <div class="app-actions-row">
-                <a class="btn-secondary btn-sm" href="/api/admin/applications/${appId}/download-zip?token=${token}" target="_blank">
+                <a class="btn-secondary btn-sm" href="/api/admin/applications/${encodedId}/download-zip?token=${token}" target="_blank">
                   Download ZIP
                 </a>
-                <button type="button" class="btn-warning btn-sm btn-reupload" data-id="${escapeHtml(app.unique_app_id)}">
+                <button type="button" class="btn-warning btn-sm btn-reupload" data-id="${escapeHtml(rawId)}">
                   Request Re-upload
                 </button>
               </div>
@@ -203,7 +204,7 @@
 
     for (const url of endpoints) {
       try {
-        const data = await C.apiFetch(url, { skipAuthRedirect: false });
+        const data = await C.apiFetch(url, { skipAuthRedirect: true });
         if (Array.isArray(data.customers)) return data.customers;
         if (Array.isArray(data.users)) return data.users;
         if (Array.isArray(data)) return data;
