@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard | Srikanth Online Seva</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body data-page="admin-dashboard">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/admin/dashboard.html" class="brand">
+        <span class="brand-icon">A</span>
+        <span><span data-logo-text>Srikanth Online Seva</span> Admin</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/admin/dashboard.html" class="nav-link active">Dashboard</a>
+        <a href="/admin/todo-list.html" class="nav-link">To-Do List <span class="nav-badge" data-todo-badge>0</span></a>
+        <a href="/admin/applications.html" class="nav-link">Applications</a>
+        <a href="/admin/customers.html" class="nav-link">Customers</a>
+        <a href="/admin/tickets.html" class="nav-link">Customer Tickets</a>
+        <a href="/admin/service-manager.html" class="nav-link">Services</a>
+        <a href="/admin/payment-settings.html" class="nav-link">Payments</a>
+        <a href="/admin/site-customizer.html" class="nav-link">Customizer</a>
+        <a href="/shared/profile.html" class="nav-link">Profile</a>
+        <button type="button" class="btn btn-outline btn-sm" id="adminLogoutBtn">Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Admin Control Center</h1>
+        <p class="text-muted">Process paid customer applications in FIFO order, manage customers &amp; tickets, and customize your portal.</p>
+      </div>
+      <div class="quick-find-bar">
+        <input type="text" id="quickFindInput" placeholder="Quick Find by App ID, Phone, Name or Txn ID..." />
+        <button type="button" class="btn btn-primary btn-sm" id="quickFindBtn">Search</button>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">To-Do Queue (Pending)</div>
+        <div class="stat-value" id="statTodoCount">0</div>
+        <div class="text-muted" style="font-size:0.78rem; margin-top:0.25rem;">Paid &amp; ready to apply</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Paid Applications</div>
+        <div class="stat-value" id="statTotalApps">0</div>
+        <div class="text-muted" style="font-size:0.78rem; margin-top:0.25rem;">Verified submissions</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Applied (ZIP Downloaded)</div>
+        <div class="stat-value" id="statAppliedCount">0</div>
+        <div class="text-muted" style="font-size:0.78rem; margin-top:0.25rem;">Awaiting official tracking</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Completed</div>
+        <div class="stat-value" id="statCompletedCount">0</div>
+        <div class="text-muted" style="font-size:0.78rem; margin-top:0.25rem;">Tracking links shared</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Verified Revenue</div>
+        <div class="stat-value" id="statRevenue">&#8377;0.00</div>
+        <div class="text-muted" style="font-size:0.78rem; margin-top:0.25rem;">Paid orders total</div>
+      </div>
+    </div>
+
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+        <div>
+          <h2 style="margin:0;">Next Up in To-Do Queue</h2>
+          <p class="text-muted" style="margin:0.2rem 0 0; font-size:0.86rem;">Oldest paid applications appear first. Clicking <strong>Download &amp; Apply</strong> downloads the ZIP and moves the item to <strong>Applied</strong>.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a href="/admin/customers.html" class="btn btn-outline btn-sm">Manage Customers</a>
+          <a href="/admin/tickets.html" class="btn btn-outline btn-sm">Customer Tickets</a>
+          <a href="/admin/todo-list.html" class="btn btn-primary btn-sm">Open Full To-Do List</a>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Unique App ID</th>
+              <th>Customer</th>
+              <th>Service</th>
+              <th>Paid</th>
+              <th>Submitted</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="dashboardTodoPreviewBody">
+            <tr><td colspan="6" class="text-muted">Loading queue...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/shared/theme-loader.js"></script>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

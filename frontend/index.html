@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Srikanth Online Seva | Online Document Portal</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <style>
+    .announcement-bar {
+      background: #fef3c7;
+      color: #92400e;
+      border-bottom: 1px solid #fde68a;
+      padding: 10px 16px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #1e3a8a 0%, var(--primary) 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 40px 28px;
+      text-align: center;
+      margin-bottom: 28px;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.16);
+    }
+    .hero h1 { margin: 0 0 10px; font-size: 2rem; }
+    .hero p { max-width: 650px; margin: 0 auto 22px; opacity: 0.92; line-height: 1.5; }
+    .hero-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn-white { background: #ffffff; color: var(--primary); }
+    .btn-white:hover { background: #eff6ff; }
+    .btn-ghost { background: rgba(255,255,255,0.16); color: #ffffff; border: 1px solid rgba(255,255,255,0.45); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.28); }
+    .services-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 18px;
+      margin-top: 14px;
+    }
+    .service-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    }
+    .service-card h3 { margin: 0 0 6px; font-size: 1.15rem; }
+    .service-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 14px 0;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .service-fee { font-size: 1.2rem; font-weight: 800; color: var(--primary); }
+    .footer-bar {
+      text-align: center;
+      padding: 24px 16px;
+      color: var(--muted);
+      font-size: 13px;
+      border-top: 1px solid var(--border);
+      margin-top: 40px;
+      background: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <!-- Dynamic Admin Announcement Banner -->
+  <div id="announcementBar" class="announcement-bar hidden"></div>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <h2 id="navSiteName">Srikanth Online Seva</h2>
+    <div class="nav-actions" id="navAuthButtons">
+      <a href="/auth/login.html" class="btn btn-white btn-sm">Sign In</a>
+      <a href="/auth/signup.html" id="navSignupBtn" class="btn btn-ghost btn-sm">Sign Up</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero Section -->
+    <section class="hero">
+      <h1 id="heroTitle">Fast &amp; Trusted Online Document Services</h1>
+      <p id="heroSubtitle">Apply online from home, pay securely via Dynamic UPI QR, and track your application status in real time.</p>
+      <div class="hero-actions" id="heroActions">
+        <a href="/auth/signup.html" id="heroSignupBtn" class="btn btn-white">Create Free Account</a>
+        <a href="/auth/login.html" class="btn btn-ghost">Sign In to Apply</a>
+      </div>
+    </section>
+
+    <!-- Dynamic Available Services Section -->
+    <section>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+          <h2 style="margin:0;">Available Services</h2>
+          <p style="margin:4px 0 0; color:var(--muted); font-size:14px;">
+            Choose a service below to get started. New services added by Admin appear here automatically.
+          </p>
+        </div>
+        <span id="serviceCountBadge" class="badge badge-applied">Loading...</span>
+      </div>
+
+      <div id="servicesGrid" class="services-grid">
+        <div class="card" style="grid-column:1/-1; text-align:center; color:var(--muted);">
+          Loading available services...
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Support Footer -->
+  <footer class="footer-bar">
+    <div id="footerNote" style="font-weight:600; color:var(--text); margin-bottom:6px;"></div>
+    <div>
+      Need Help? WhatsApp: <a id="footerWa" target="_blank" style="color:var(--primary); font-weight:600;"></a>
+      &nbsp;|&nbsp;
+      Email: <a id="footerEmail" style="color:var(--primary); font-weight:600;"></a>
+    </div>
+  </footer>
+
+  <script src="/shared/theme-loader.js"></script>
+  <script>
+    async function loadVisitorDashboard() {
+      const activeUser = window.PortalCommon.getUser();
+      if (activeUser) {
+        const dashUrl = activeUser.role === 'admin' ? '/admin/dashboard.html' : '/customer/dashboard.html';
+        document.getElementById('navAuthButtons').innerHTML = `
+          <a href="${dashUrl}" class="btn btn-white btn-sm">Go to ${activeUser.role === 'admin' ? 'Admin' : 'My'} Dashboard</a>
+          <button class="btn btn-danger btn-sm" onclick="window.PortalCommon.logout()">Logout</button>
+        `;
+        document.getElementById('heroActions').innerHTML = `
+          <a href="${dashUrl}" class="btn btn-white">Open My Dashboard &rarr;</a>
+        `;
+      }
+
+      try {
+        const res = await fetch('/api/public/home');
+        const data = await res.json();
+
+        if (data.primaryColor) {
+          document.documentElement.style.setProperty('--primary', data.primaryColor);
+        }
+        document.title = `${data.siteName} | Online Document Portal`;
+        document.getElementById('navSiteName').textContent = data.siteName;
+        document.getElementById('heroTitle').textContent = data.welcomeTitle;
+        document.getElementById('heroSubtitle').textContent = data.welcomeSubtitle;
+        document.getElementById('footerNote').textContent = data.footerNote;
+
+        const annBar = document.getElementById('announcementBar');
+        if (data.announcement && data.announcement.trim()) {
+          annBar.textContent = `📢 ${data.announcement.trim()}`;
+          annBar.classList.remove('hidden');
+        }
+
+        if (!data.allowRegistration) {
+          const navS = document.getElementById('navSignupBtn');
+          const heroS = document.getElementById('heroSignupBtn');
+          if (navS) navS.classList.add('hidden');
+          if (heroS) heroS.classList.add('hidden');
+        }
+
+        const wa = document.getElementById('footerWa');
+        wa.href = `https://wa.me/91${data.supportWhatsapp}`;
+        wa.textContent = data.supportWhatsapp;
+        const em = document.getElementById('footerEmail');
+        em.href = `mailto:${data.supportEmail}`;
+        em.textContent = data.supportEmail;
+
+        const services = data.services || [];
+        document.getElementById('serviceCountBadge').textContent = `${services.length} Service${services.length === 1 ? '' : 's'} Active`;
+        const grid = document.getElementById('servicesGrid');
+
+        if (services.length === 0) {
+          grid.innerHTML = `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--muted);">No services are currently active.</div>`;
+          return;
+        }
+
+        grid.innerHTML = services.map((svc) => {
+          const targetUrl = activeUser
+            ? (activeUser.role === 'admin'
+                ? '/admin/dashboard.html'
+                : `/customer/dashboard.html?service=${encodeURIComponent(svc.folder_slug)}`)
+            : `/auth/login.html?service=${encodeURIComponent(svc.folder_slug)}`;
+
+          return `
+            <div class="service-card">
+              <div>
+                <h3>${svc.service_name}</h3>
+                <p style="color:var(--muted); font-size:13px; margin:0; line-height:1.45;">${svc.description}</p>
+              </div>
+              <div>
+                <div class="service-meta">
+                  <span class="service-fee">&#8377;${Number(svc.service_fee).toFixed(0)}</span>
+                  <span style="color:var(--muted);">&#9201; ${svc.estimated_time}</span>
+                </div>
+                <a href="${targetUrl}" class="btn" style="width:100%; text-align:center;">
+                  ${activeUser ? 'Apply Now' : 'Sign In to Apply'}
+                </a>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch {
+        document.getElementById('servicesGrid').innerHTML =
+          `<div class="card alert alert-error" style="grid-column:1/-1;">Unable to load services. Make sure the server is running.</div>`;
+      }
+    }
+
+    loadVisitorDashboard();
+  </script>
+</body>
+</html>

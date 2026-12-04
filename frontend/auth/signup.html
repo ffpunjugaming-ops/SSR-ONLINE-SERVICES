@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sign Up</title>
+  <link rel="stylesheet" href="/shared/styles.css">
+</head>
+<body>
+  <div class="container"><div class="card auth-box">
+    <h2>Customer Sign Up</h2>
+    <div id="msg" class="alert hidden"></div>
+    <form id="f">
+      <label>Full Name *</label><input id="nm" required>
+      <label>Phone (10 digits) *</label><input id="ph" pattern="[0-9]{10}" required>
+      <label>Email (Optional)</label><input type="email" id="em">
+      <label>Password *</label><input type="password" id="pw" minlength="6" required>
+      <button style="width:100%;margin-top:14px;">Sign Up</button>
+    </form>
+    <p style="text-align:center;margin-top:12px;"><a href="/auth/login.html">Back to Login</a></p>
+  </div></div>
+  <div id="pop" class="modal-backdrop"><div class="modal" style="text-align:center;">
+    <h2 style="color:var(--success)">Account Created Successfully!</h2>
+    <p>Redirecting to Login...</p>
+    <a href="/auth/login.html" class="btn">Go to Login</a>
+  </div></div>
+  <script>
+    document.getElementById('f').onsubmit = async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/auth/signup', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: nm.value, phone: ph.value, email: em.value, password: pw.value })
+      });
+      const data = await res.json();
+      if (!res.ok) { msg.className = 'alert alert-error'; msg.textContent = data.error; return; }
+      document.getElementById('pop').classList.add('open');
+      setTimeout(() => window.location.href = '/auth/login.html', 2000);
+    };
+  </script>
+</body>
+</html>

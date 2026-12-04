@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login | Srikanth Online Seva</title>
+  <link rel="stylesheet" href="/shared/styles.css">
+</head>
+<body>
+  <div class="topbar">
+    <h2>Srikanth Online Seva</h2>
+  </div>
+
+  <div class="container">
+    <div class="card auth-box">
+      <h2 style="margin-top:0;">Portal Login</h2>
+      <p style="color:var(--muted); font-size:13px; margin-top:-6px;">
+        Sign in with your Mobile Number or Email (30-min Auto-Login)
+      </p>
+
+      <div id="msg" class="alert hidden"></div>
+
+      <form id="loginForm">
+        <label for="identifier">Mobile Number or Email</label>
+        <input type="text" id="identifier" required placeholder="Enter phone number or email" autocomplete="username">
+
+        <label for="password">Password</label>
+        <input type="password" id="password" required placeholder="Enter password" autocomplete="current-password">
+
+        <button type="submit" id="loginBtn" style="width:100%; margin-top:16px;">Login</button>
+      </form>
+
+      <p style="text-align:center; font-size:13px; margin-top:16px;">
+        New Customer? <a href="/auth/signup.html">Create Customer Account</a>
+      </p>
+    </div>
+  </div>
+
+  <script src="/shared/theme-loader.js"></script>
+  <script src="/shared/theme-loader.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const requestedService = params.get('service');
+
+    function getRedirectUrl(role) {
+      if (role === 'admin') return '/admin/dashboard.html';
+      return requestedService
+        ? `/customer/dashboard.html?service=${encodeURIComponent(requestedService)}`
+        : '/customer/dashboard.html';
+    }
+
+    // 30-Minute Auto-Login Redirect
+    const existingUser = window.PortalCommon.getUser();
+    if (existingUser) {
+      window.location.href = getRedirectUrl(existingUser.role);
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('msg');
+      const btn = document.getElementById('loginBtn');
+      msg.className = 'alert hidden';
+      btn.disabled = true;
+      btn.textContent = 'Logging in...';
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identifier: document.getElementById('identifier').value.trim(),
+            password: document.getElementById('password').value
+          })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          msg.className = 'alert alert-error';
+          msg.textContent = data.error || 'Invalid credentials.';
+          btn.disabled = false;
+          btn.textContent = 'Login';
+          return;
+        }
+
+        window.PortalCommon.saveAuth(data.token, data.user);
+        msg.className = 'alert alert-success';
+        msg.textContent = 'Login successful! Redirecting...';
+
+        setTimeout(() => {
+          window.location.href = getRedirectUrl(data.user.role);
+        }, 500);
+      } catch {
+        msg.className = 'alert alert-error';
+        msg.textContent = 'Server error. Make sure npm start is running.';
+        btn.disabled = false;
+        btn.textContent = 'Login';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customer Management | Srikanth Online Seva</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body data-page="admin-customers">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/admin/dashboard.html" class="brand">
+        <span class="brand-icon">A</span>
+        <span><span data-logo-text>Srikanth Online Seva</span> Admin</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/admin/dashboard.html" class="nav-link">Dashboard</a>
+        <a href="/admin/todo-list.html" class="nav-link">To-Do List <span class="nav-badge" data-todo-badge>0</span></a>
+        <a href="/admin/applications.html" class="nav-link">Applications</a>
+        <a href="/admin/customers.html" class="nav-link active">Customers</a>
+        <a href="/admin/tickets.html" class="nav-link">Customer Tickets</a>
+        <a href="/admin/service-manager.html" class="nav-link">Services</a>
+        <a href="/admin/payment-settings.html" class="nav-link">Payments</a>
+        <a href="/admin/site-customizer.html" class="nav-link">Customizer</a>
+        <a href="/shared/profile.html" class="nav-link">Profile</a>
+        <button type="button" class="btn btn-outline btn-sm" id="adminLogoutBtn">Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="page-header" style="margin-bottom:1rem;">
+        <div>
+          <h1>Customer Management</h1>
+          <p class="text-muted">Suspend or unsuspend accounts, update customer details and mobile numbers, and assign discount vouchers.</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="custSearchInput" placeholder="Search name, phone or email..." style="min-width:220px;" />
+          <button type="button" class="btn btn-outline btn-sm" id="custSearchBtn">Search</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Customer Name</th>
+              <th>Mobile Number</th>
+              <th>Email</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="customersTableBody">
+            <tr><td colspan="5" class="text-muted">Loading customers...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:1.5rem;">
+      <h2 style="margin-top:0;">Create Customer &amp; Service Discount Voucher</h2>
+      <p class="text-muted" style="margin-bottom:1rem;">Restrict a discount code to a specific customer and a specific service (or all services).</p>
+
+      <form id="voucherForm">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="vCustomerSelect">Select Customer *</label>
+            <select id="vCustomerSelect" required></select>
+          </div>
+          <div class="form-group">
+            <label for="vServiceSelect">Applicable Service *</label>
+            <select id="vServiceSelect" required>
+              <option value="ALL">All Active Services</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="vCodeInput">Voucher Code *</label>
+            <input type="text" id="vCodeInput" required placeholder="e.g. PAN50OFF" style="text-transform:uppercase;" />
+          </div>
+          <div class="form-group">
+            <label for="vTypeSelect">Discount Type *</label>
+            <select id="vTypeSelect">
+              <option value="flat">Flat Amount (&#8377;)</option>
+              <option value="percent">Percentage (%)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="vValueInput">Discount Value *</label>
+            <input type="number" id="vValueInput" required min="1" step="1" value="50" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-top:12px;">Create Discount Voucher</button>
+      </form>
+
+      <h3 style="margin:24px 0 10px;">Issued Discount Vouchers</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Customer</th>
+              <th>Service</th>
+              <th>Discount</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="vouchersTableBody">
+            <tr><td colspan="6" class="text-muted">Loading vouchers...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="editCustomerModal" class="modal-backdrop">
+    <div class="modal" style="max-width:540px;">
+      <h3 style="margin-top:0;">Edit Customer Profile &amp; Mobile Number</h3>
+      <form id="editCustomerForm">
+        <input type="hidden" id="editCustId" />
+        <div class="form-group">
+          <label for="editCustName">Full Name *</label>
+          <input type="text" id="editCustName" required />
+        </div>
+        <div class="form-group">
+          <label for="editCustPhone">Mobile Number *</label>
+          <input type="text" id="editCustPhone" required />
+        </div>
+        <div class="form-group">
+          <label for="editCustEmail">Email Address</label>
+          <input type="email" id="editCustEmail" />
+        </div>
+        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn-outline" id="closeEditCustBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Customer Details</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/shared/theme-loader.js"></script>
+  <script>
+    window.PortalCommon.requireAdminAuth();
+    let customersCache = [];
+
+    async function loadServicesForVoucher() {
+      const res = await window.PortalCommon.apiFetch('/api/admin/services');
+      const sel = document.getElementById('vServiceSelect');
+      sel.innerHTML = `<option value="ALL">All Active Services</option>` + (res.services || [])
+        .map((s) => `<option value="${s.folder_slug}">${s.service_name} (${s.folder_slug})</option>`)
+        .join('');
+    }
+
+    async function loadCustomersAndVouchers() {
+      const q = encodeURIComponent(document.getElementById('custSearchInput').value.trim());
+      const res = await window.PortalCommon.apiFetch(`/api/admin/customers?search=${q}`);
+      customersCache = res.customers || [];
+      const vouchers = res.vouchers || [];
+
+      const custSelect = document.getElementById('vCustomerSelect');
+      custSelect.innerHTML = customersCache
+        .map((c) => `<option value="${c._id}">${c.name} &mdash; ${c.phone}</option>`)
+        .join('');
+
+      const tbody = document.getElementById('customersTableBody');
+      if (!customersCache.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-muted">No customers found.</td></tr>`;
+      } else {
+        tbody.innerHTML = customersCache.map((c) => {
+          const isSuspended = c.accountStatus === 'blocked';
+          return `
+            <tr>
+              <td><strong>${c.name}</strong></td>
+              <td>${c.phone}</td>
+              <td>${c.email || '-'}</td>
+              <td><span class="badge ${isSuspended ? 'badge-reupload' : 'badge-completed'}">${isSuspended ? 'Suspended' : 'Active'}</span></td>
+              <td>
+                <button type="button" class="btn btn-outline btn-sm" onclick="openEditCustomer('${c._id}')">Edit Profile / Mobile</button>
+                <button type="button" class="btn btn-sm ${isSuspended ? 'btn-success' : 'btn-danger'}" onclick="toggleSuspend('${c._id}', '${isSuspended ? 'active' : 'blocked'}')">
+                  ${isSuspended ? 'Unsuspend' : 'Suspend'}
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const vBody = document.getElementById('vouchersTableBody');
+      if (!vouchers.length) {
+        vBody.innerHTML = `<tr><td colspan="6" class="text-muted">No discount vouchers created yet.</td></tr>`;
+      } else {
+        vBody.innerHTML = vouchers.map((v) => {
+          const discText = v.discountType === 'percent' ? `${v.discountValue}%` : `&#8377;${v.discountValue}`;
+          const custLabel = v.userId ? `${v.userId.name} (${v.userId.phone})` : 'Customer';
+          return `
+            <tr>
+              <td><strong>${v.code}</strong></td>
+              <td>${custLabel}</td>
+              <td><code>${v.serviceSlug}</code></td>
+              <td>${discText}</td>
+              <td><span class="badge ${v.isUsed ? 'badge-draft' : 'badge-paid'}">${v.isUsed ? `Used (${v.usedOnAppId || ''})` : 'Available'}</span></td>
+              <td>
+                ${!v.isUsed ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteVoucher('${v._id}')">Delete</button>` : '-'}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function openEditCustomer(id) {
+      const c = customersCache.find((x) => x._id === id);
+      if (!c) return;
+      document.getElementById('editCustId').value = c._id;
+      document.getElementById('editCustName').value = c.name || '';
+      document.getElementById('editCustPhone').value = c.phone || '';
+      document.getElementById('editCustEmail').value = c.email || '';
+      document.getElementById('editCustomerModal').classList.add('open');
+    }
+
+    document.getElementById('closeEditCustBtn').addEventListener('click', () => {
+      document.getElementById('editCustomerModal').classList.remove('open');
+    });
+
+    document.getElementById('editCustomerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editCustId').value;
+      try {
+        const res = await window.PortalCommon.apiFetch(`/api/admin/customers/${encodeURIComponent(id)}/profile`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: document.getElementById('editCustName').value.trim(),
+            phone: document.getElementById('editCustPhone').value.trim(),
+            email: document.getElementById('editCustEmail').value.trim()
+          })
+        });
+        window.PortalCommon.showToast(res.message, 'success');
+        document.getElementById('editCustomerModal').classList.remove('open');
+        loadCustomersAndVouchers();
+      } catch (err) {
+        window.PortalCommon.showToast(err.message, 'error');
+      }
+    });
+
+    async function toggleSuspend(id, accountStatus) {
+      try {
+        const res = await window.PortalCommon.apiFetch(`/api/admin/customers/${encodeURIComponent(id)}/status`, {
+          method: 'PUT',
+          body: JSON.stringify({ accountStatus })
+        });
+        window.PortalCommon.showToast(res.message, 'success');
+        loadCustomersAndVouchers();
+      } catch (err) {
+        window.PortalCommon.showToast(err.message, 'error');
+      }
+    }
+
+    document.getElementById('voucherForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await window.PortalCommon.apiFetch('/api/admin/customers/vouchers', {
+          method: 'POST',
+          body: JSON.stringify({
+            userId: document.getElementById('vCustomerSelect').value,
+            serviceSlug: document.getElementById('vServiceSelect').value,
+            code: document.getElementById('vCodeInput').value.trim().toUpperCase(),
+            discountType: document.getElementById('vTypeSelect').value,
+            discountValue: Number(document.getElementById('vValueInput').value)
+          })
+        });
+        window.PortalCommon.showToast(res.message, 'success');
+        e.target.reset();
+        loadCustomersAndVouchers();
+      } catch (err) {
+        window.PortalCommon.showToast(err.message, 'error');
+      }
+    });
+
+    async function deleteVoucher(id) {
+      await window.PortalCommon.apiFetch(`/api/admin/customers/vouchers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      window.PortalCommon.showToast('Voucher deleted.', 'success');
+      loadCustomersAndVouchers();
+    }
+
+    document.getElementById('custSearchBtn').addEventListener('click', loadCustomersAndVouchers);
+    document.getElementById('custSearchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        loadCustomersAndVouchers();
+      }
+    });
+
+    loadServicesForVoucher();
+    loadCustomersAndVouchers();
+  </script>
+</body>
+</html>

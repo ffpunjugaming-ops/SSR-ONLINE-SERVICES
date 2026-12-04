@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customer Tickets | Srikanth Online Seva</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body data-page="admin-tickets">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/admin/dashboard.html" class="brand">
+        <span class="brand-icon">A</span>
+        <span><span data-logo-text>Srikanth Online Seva</span> Admin</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/admin/dashboard.html" class="nav-link">Dashboard</a>
+        <a href="/admin/todo-list.html" class="nav-link">To-Do List <span class="nav-badge" data-todo-badge>0</span></a>
+        <a href="/admin/applications.html" class="nav-link">Applications</a>
+        <a href="/admin/customers.html" class="nav-link">Customers</a>
+        <a href="/admin/tickets.html" class="nav-link active">Customer Tickets</a>
+        <a href="/admin/service-manager.html" class="nav-link">Services</a>
+        <a href="/admin/payment-settings.html" class="nav-link">Payments</a>
+        <a href="/admin/site-customizer.html" class="nav-link">Customizer</a>
+        <a href="/shared/profile.html" class="nav-link">Profile</a>
+        <button type="button" class="btn btn-outline btn-sm" id="adminLogoutBtn">Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="page-header" style="margin-bottom:14px;">
+        <div>
+          <h1>Customer Complaints &amp; Support Tickets</h1>
+          <p class="text-muted">Mark a ticket <strong>In Process</strong> while checking, then set <strong>Completed</strong> with a custom reply message once resolved.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="refreshTicketsBtn">Refresh</button>
+      </div>
+
+      <div id="ticketsAlert" class="alert alert-error hidden"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ticket ID</th>
+              <th>Customer</th>
+              <th>Subject &amp; Complaint</th>
+              <th>Status</th>
+              <th>Admin Reply</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="ticketsBody">
+            <tr><td colspan="6" class="text-muted">Loading tickets...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Resolve / Update Ticket Modal -->
+  <div id="ticketModal" class="modal-backdrop">
+    <div class="modal" style="max-width:540px;">
+      <h3 id="modalTicketTitle" style="margin-top:0;">Manage Ticket</h3>
+      <p id="modalTicketMsg" style="background:#f8fafc; padding:10px; border-radius:6px; font-size:13px;"></p>
+
+      <div class="form-group">
+        <label for="modalTicketStatus">Ticket Status</label>
+        <select id="modalTicketStatus">
+          <option value="Open">Open</option>
+          <option value="In Process">In Process</option>
+          <option value="Completed">Completed</option>
+        </select>
+      </div>
+
+      <div class="form-group" style="margin-top:10px;">
+        <label for="modalTicketReply">Custom Reply / Resolution Message</label>
+        <textarea id="modalTicketReply" rows="3" placeholder="Enter your update or resolution message for the customer..."></textarea>
+      </div>
+
+      <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn-outline" id="cancelTicketModalBtn">Cancel</button>
+        <button type="button" class="btn-success" id="saveTicketModalBtn">Save Update</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/shared/theme-loader.js"></script>
+  <script>
+    let ticketsCache = [];
+    let activeTicketId = null;
+
+    function showTicketsError(msg) {
+      const box = document.getElementById('ticketsAlert');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    async function loadTickets() {
+      const tbody = document.getElementById('ticketsBody');
+      try {
+        const res = await window.PortalCommon.apiFetch('/api/tickets/admin');
+        ticketsCache = res.tickets || [];
+
+        if (!ticketsCache.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No customer tickets found.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = ticketsCache.map((t) => {
+          const badge = t.status === 'Completed'
+            ? 'badge-completed'
+            : (t.status === 'In Process' ? 'badge-applied' : 'badge-reupload');
+          return `
+            <tr>
+              <td>
+                <strong>${t.ticketId}</strong>
+                ${t.uniqueAppId ? `<div style="font-size:11px;color:var(--muted);">App: ${t.uniqueAppId}</div>` : ''}
+              </td>
+              <td>
+                <strong>${t.userName || 'Customer'}</strong>
+                <div style="font-size:12px;color:var(--muted);">${t.userPhone || '-'}</div>
+              </td>
+              <td>
+                <strong>${t.subject}</strong>
+                <div style="font-size:12px;color:#334155;">${t.message}</div>
+              </td>
+              <td><span class="badge ${badge}">${t.status}</span></td>
+              <td style="font-size:12px;">${t.adminReply || '-'}</td>
+              <td style="white-space:nowrap;">
+                ${t.status !== 'In Process' && t.status !== 'Completed'
+                  ? `<button type="button" class="btn-sm btn-warning tkt-process-btn" data-id="${t._id}">Process</button>`
+                  : ''}
+                <button type="button" class="btn-sm btn-success tkt-edit-btn" data-id="${t._id}">Reply / Complete</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('.tkt-process-btn').forEach((btn) => {
+          btn.addEventListener('click', () => quickProcess(btn.getAttribute('data-id')));
+        });
+
+        tbody.querySelectorAll('.tkt-edit-btn').forEach((btn) => {
+          btn.addEventListener('click', () => openTicketModal(btn.getAttribute('data-id')));
+        });
+      } catch (err) {
+        showTicketsError(err.message || 'Failed to load tickets.');
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--danger);">Unable to load tickets.</td></tr>';
+      }
+    }
+
+    async function quickProcess(id) {
+      try {
+        await window.PortalCommon.apiFetch('/api/tickets/admin/' + encodeURIComponent(id), {
+          method: 'PUT',
+          body: JSON.stringify({
+            status: 'In Process',
+            adminReply: 'Admin is currently checking your ticket.'
+          })
+        });
+        window.PortalCommon.showToast('Ticket status set to In Process.', 'success');
+        await loadTickets();
+      } catch (err) {
+        showTicketsError(err.message);
+      }
+    }
+
+    function openTicketModal(id) {
+      const t = ticketsCache.find((x) => x._id === id);
+      if (!t) return;
+      activeTicketId = id;
+      document.getElementById('modalTicketTitle').textContent = `${t.ticketId} - ${t.subject}`;
+      document.getElementById('modalTicketMsg').textContent = t.message;
+      document.getElementById('modalTicketStatus').value = t.status === 'Open' ? 'In Process' : t.status;
+      document.getElementById('modalTicketReply').value = t.adminReply || '';
+      document.getElementById('ticketModal').classList.add('open');
+    }
+
+    function closeTicketModal() {
+      activeTicketId = null;
+      document.getElementById('ticketModal').classList.remove('open');
+    }
+
+    document.getElementById('cancelTicketModalBtn').addEventListener('click', closeTicketModal);
+
+    document.getElementById('saveTicketModalBtn').addEventListener('click', async () => {
+      if (!activeTicketId) return;
+      try {
+        const status = document.getElementById('modalTicketStatus').value;
+        const adminReply = document.getElementById('modalTicketReply').value.trim();
+        await window.PortalCommon.apiFetch('/api/tickets/admin/' + encodeURIComponent(activeTicketId), {
+          method: 'PUT',
+          body: JSON.stringify({ status, adminReply })
+        });
+        window.PortalCommon.showToast(`Ticket updated to ${status}.`, 'success');
+        closeTicketModal();
+        await loadTickets();
+      } catch (err) {
+        showTicketsError(err.message);
+      }
+    });
+
+    document.getElementById('refreshTicketsBtn').addEventListener('click', loadTickets);
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      await window.PortalCommon.loadAndApplySiteSettings();
+      const admin = window.PortalCommon.requireAdminAuth();
+      if (!admin) return;
+      document.getElementById('adminLogoutBtn').addEventListener('click', () => window.PortalCommon.logout());
+      await loadTickets();
+    });
+  </script>
+</body>
+</html>

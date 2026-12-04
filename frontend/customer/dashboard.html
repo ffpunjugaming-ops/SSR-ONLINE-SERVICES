@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customer Panel | Srikanth Online Seva</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <div class="topbar">
+    <h2>Customer Panel</h2>
+    <div class="nav-actions">
+      <a href="/index.html" class="btn btn-outline btn-sm">Home</a>
+      <a href="/shared/profile.html" class="btn btn-outline btn-sm">My Profile</a>
+      <button class="btn-danger btn-sm" onclick="window.PortalCommon.logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- Dynamic Service Selector & Form -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div>
+          <h3 id="serviceTitle" style="margin:0;">Loading Service...</h3>
+          <p id="serviceDesc" style="margin:4px 0 0; color:var(--muted); font-size:13px;"></p>
+        </div>
+        <div style="min-width:220px;">
+          <label style="margin:0 0 4px;">Switch Service</label>
+          <select id="serviceSelector"></select>
+        </div>
+      </div>
+
+      <div id="formAlert" class="alert hidden"></div>
+
+      <form id="dynamicServiceForm" enctype="multipart/form-data">
+        <div id="dynamicFieldsGrid" class="grid-2"></div>
+        <div style="margin-top:14px; max-width:340px;">
+          <label for="voucherCodeInput">Discount Voucher Code (If Assigned)</label>
+          <input type="text" id="voucherCodeInput" name="voucherCode" placeholder="Enter voucher code" style="text-transform:uppercase;" />
+        </div>
+        <button type="submit" id="submitAppBtn" style="margin-top:18px;">Submit &amp; Pay via Dynamic UPI QR</button>
+      </form>
+    </div>
+
+    <!-- My Applications -->
+    <div class="card">
+      <h3 style="margin-top:0;">My Applications</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Unique App ID</th>
+              <th>Service</th>
+              <th>Status</th>
+              <th>Details / Tracking</th>
+            </tr>
+          </thead>
+          <tbody id="appsBody">
+            <tr><td colspan="4" style="color:var(--muted);">Loading applications...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Customer Support Channels & Raise Complaint Ticket -->
+    <div class="card">
+      <h3 style="margin-top:0;">Customer Support &amp; Raise Complaint Ticket</h3>
+      <div id="supportChannelsBox" style="margin-bottom:16px; font-size:14px; line-height:1.7;"></div>
+
+      <div id="ticketMsg" class="alert hidden"></div>
+      <form id="ticketForm">
+        <div class="grid-2">
+          <div>
+            <label>Subject *</label>
+            <input type="text" id="tSubject" required placeholder="e.g. Payment issue or Document query" />
+          </div>
+          <div>
+            <label>Related Unique App ID (Optional)</label>
+            <input type="text" id="tAppId" placeholder="e.g. PANCARD-849271" />
+          </div>
+        </div>
+        <label>Complaint / Message *</label>
+        <textarea id="tMessage" rows="3" required placeholder="Describe your issue clearly..."></textarea>
+        <button type="submit" style="margin-top:12px;">Raise Support Ticket</button>
+      </form>
+
+      <h4 style="margin:20px 0 8px;">My Raised Tickets</h4>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ticket ID</th>
+              <th>Subject</th>
+              <th>Status</th>
+              <th>Admin Message</th>
+            </tr>
+          </thead>
+          <tbody id="myTicketsBody">
+            <tr><td colspan="4" style="color:var(--muted);">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dynamic UPI QR Modal -->
+  <div id="qrModal" class="modal-backdrop">
+    <div class="modal" style="text-align:center;">
+      <h3 style="margin-top:0;">Scan Dynamic UPI QR</h3>
+      <p id="qrDesc" style="font-size:12px; color:var(--muted);"></p>
+      <div id="qrBox" style="display:flex; justify-content:center; margin:12px 0;"></div>
+      <p><strong>Amount: &#8377;<span id="qrAmt"></span></strong></p>
+      <p id="qrDiscountNote" style="font-size:12px; color:var(--primary);"></p>
+      <p style="font-size:12px; color:var(--warning);">Waiting for automatic payment confirmation...</p>
+      <button id="simBtn" class="btn-success hidden" onclick="simulatePay()">Simulate Auto Payment (Test Mode)</button>
+      <button class="btn-outline" style="margin-left:8px;" onclick="closeQrModal()">Cancel</button>
+    </div>
+  </div>
+
+  <script src="/shared/theme-loader.js"></script>
+  <script>
+    const user = window.PortalCommon.getUser();
+    if (!user || user.role !== 'customer') {
+      window.PortalCommon.logout();
+    }
+
+    let allServices = [];
+    let currentService = null;
+    let currentOrderId = null;
+    let pollTimer = null;
+
+    function showFormNotice(type, text) {
+      const al = document.getElementById('formAlert');
+      al.className = `alert alert-${type}`;
+      al.textContent = text;
+      al.classList.remove('hidden');
+    }
+
+    async function initCustomerPanel() {
+      const res = await window.PortalCommon.apiFetch('/api/customer/services');
+      allServices = res.services ? res.services : [];
+
+      const selector = document.getElementById('serviceSelector');
+      selector.innerHTML = allServices.map((s) =>
+        `<option value="${s.folder_slug}">${s.serviceName} (&#8377;${s.service_fee})</option>`
+      ).join('');
+
+      const params = new URLSearchParams(window.location.search);
+      const requestedSlug = params.get('service');
+      const fallbackSlug = allServices.length > 0 ? allServices[0].folder_slug : 'pan-card';
+      const initialSlug = allServices.some((s) => s.folder_slug === requestedSlug)
+        ? requestedSlug
+        : fallbackSlug;
+
+      selector.value = initialSlug;
+      renderServiceForm(initialSlug);
+
+      selector.addEventListener('change', (e) => {
+        const slug = e.target.value;
+        history.replaceState(null, '', `?service=${encodeURIComponent(slug)}`);
+        renderServiceForm(slug);
+      });
+
+      loadApps();
+      loadSupportAndTickets();
+    }
+
+    function renderServiceForm(slug) {
+      currentService = allServices.find((s) => s.folder_slug === slug);
+      if (!currentService) return;
+
+      document.getElementById('serviceTitle').innerHTML =
+        `Apply for ${currentService.serviceName} (&#8377;${currentService.service_fee})`;
+      document.getElementById('serviceDesc').textContent = currentService.description ? currentService.description : '';
+      document.getElementById('submitAppBtn').innerHTML = currentService.payment_enabled
+        ? `Submit &amp; Pay &#8377;${currentService.service_fee} via Dynamic UPI QR`
+        : 'Submit Application';
+
+      const fields = currentService.fields ? currentService.fields : [];
+      const grid = document.getElementById('dynamicFieldsGrid');
+
+      grid.innerHTML = fields.map((f) => {
+        const req = f.required ? 'required' : '';
+        const star = f.required ? ' *' : '';
+
+        if (f.type === 'select') {
+          const opts = (f.options ? f.options : []).map((o) => `<option value="${o}">${o}</option>`).join('');
+          return `
+            <div>
+              <label>${f.label}${star}</label>
+              <select name="${f.name}" ${req}>
+                <option value="">-- Select --</option>
+                ${opts}
+              </select>
+            </div>
+          `;
+        }
+
+        if (f.type === 'file') {
+          const acceptAttr = f.accept ? f.accept : '.pdf,image/*';
+          const camId = `cam_${f.name}`;
+          const fileId = `file_${f.name}`;
+          return `
+            <div>
+              <label>${f.label}${star}</label>
+              <input type="file" id="${fileId}" name="${f.name}" accept="${acceptAttr}" ${req} />
+              <div style="display:flex; align-items:center; gap:8px; margin-top:6px;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('${camId}').click()">Capture with Camera</button>
+                <span id="status_${f.name}" style="font-size:12px; color:var(--muted);">No file chosen</span>
+              </div>
+              <input type="file" id="${camId}" accept="image/*" capture="environment" style="display:none;" />
+            </div>
+          `;
+        }
+
+        const pattern = f.pattern ? `pattern="${f.pattern}"` : '';
+        const inputType = f.type ? f.type : 'text';
+        return `
+          <div>
+            <label>${f.label}${star}</label>
+            <input type="${inputType}" name="${f.name}" ${pattern} ${req} />
+          </div>
+        `;
+      }).join('');
+
+      // Sync file picker and camera capture inputs per file field
+      fields.filter((f) => f.type === 'file').forEach((f) => {
+        const fileInput = document.getElementById(`file_${f.name}`);
+        const camInput = document.getElementById(`cam_${f.name}`);
+        const statusEl = document.getElementById(`status_${f.name}`);
+
+        if (fileInput && statusEl) {
+          fileInput.addEventListener('change', () => {
+            const chosen = fileInput.files && fileInput.files[0];
+            statusEl.textContent = chosen ? `Selected: ${chosen.name}` : 'No file chosen';
+          });
+        }
+
+        if (camInput && fileInput && statusEl) {
+          camInput.addEventListener('change', () => {
+            const captured = camInput.files && camInput.files[0];
+            if (!captured) return;
+            try {
+              const dt = new DataTransfer();
+              dt.items.add(captured);
+              fileInput.files = dt.files;
+            } catch {
+              // Fallback if DataTransfer is restricted
+            }
+            statusEl.textContent = `Camera captured: ${captured.name}`;
+          });
+        }
+      });
+    }
+
+    document.getElementById('dynamicServiceForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentService) return;
+
+      const formEl = e.target;
+      const fd = new FormData(formEl);
+
+      // Ensure camera-captured files are always attached under their field name
+      (currentService.fields || []).filter((f) => f.type === 'file').forEach((f) => {
+        const fileInput = document.getElementById(`file_${f.name}`);
+        const camInput = document.getElementById(`cam_${f.name}`);
+        const chosenFile = (fileInput && fileInput.files && fileInput.files[0])
+          || (camInput && camInput.files && camInput.files[0]);
+        if (chosenFile) {
+          fd.set(f.name, chosenFile);
+        }
+      });
+
+      fd.set('serviceSlug', currentService.folder_slug);
+      fd.set('voucherCode', document.getElementById('voucherCodeInput').value.trim().toUpperCase());
+
+      try {
+        const token = window.PortalCommon.getToken();
+        const rawRes = await fetch('/api/customer/apply', {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: fd
+        });
+        const data = await rawRes.json();
+        if (!rawRes.ok) {
+          throw new Error(data.error || 'Failed to submit application.');
+        }
+
+        if (!data.paymentRequired) {
+          formEl.reset();
+          showFormNotice(
+            'success',
+            `Application ${data.uniqueAppId} submitted! Files were zipped and cleared from customer storage and sent to the Admin Dashboard.`
+          );
+          loadApps();
+          return;
+        }
+
+        currentOrderId = data.orderId;
+        document.getElementById('qrDesc').textContent = data.description;
+        document.getElementById('qrAmt').textContent = data.amount;
+        document.getElementById('qrDiscountNote').textContent = data.discountAmount > 0
+          ? `Voucher ${data.discountCode} applied: saved ₹${data.discountAmount} (Original ₹${data.originalFee})`
+          : '';
+        document.getElementById('qrBox').innerHTML = '';
+        new QRCode(document.getElementById('qrBox'), { text: data.upiUri, width: 180, height: 180 });
+        document.getElementById('simBtn').classList.toggle('hidden', !data.testMode);
+        document.getElementById('qrModal').classList.add('open');
+
+        pollTimer = setInterval(async () => {
+          const pd = await window.PortalCommon.apiFetch('/api/gateway/status/' + currentOrderId);
+          if (pd.paymentStatus === 'Paid') {
+            closeQrModal();
+            formEl.reset();
+            showFormNotice(
+              'success',
+              `Payment confirmed for ${pd.uniqueAppId}! Your files were packaged into a ZIP bundle and removed from customer view; only status & tracking remain here.`
+            );
+            loadApps();
+          }
+        }, 3000);
+      } catch (err) {
+        showFormNotice('error', err.message);
+      }
+    });
+
+    async function simulatePay() {
+      await window.PortalCommon.apiFetch('/api/gateway/simulate-pay/' + currentOrderId, { method: 'POST' });
+    }
+
+    function closeQrModal() {
+      if (pollTimer) clearInterval(pollTimer);
+      document.getElementById('qrModal').classList.remove('open');
+    }
+
+    async function loadApps() {
+      const apps = await window.PortalCommon.apiFetch('/api/customer/applications');
+      const tbody = document.getElementById('appsBody');
+      if (!apps.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);">No applications yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = apps.map((a) => {
+        const statusLabel = a.status === 'Pending' && a.customerDataCleared
+          ? 'Pending (Zipped &amp; Sent to Admin)'
+          : a.status;
+        const badgeHtml = window.PortalCommon.statusBadgeHtml(a.status).replace(`>${a.status}<`, `>${statusLabel}<`);
+        const detailCell = a.status === 'Completed'
+          ? `App No: <strong>${a.officialAppNo}</strong> &bull; <a href="${a.trackingLink}" target="_blank">Track Status</a>`
+          : (a.reuploadReason ? a.reuploadReason : 'Raw files cleared; available only to Admin.');
+        return `
+          <tr>
+            <td><strong>${a.uniqueAppId}</strong></td>
+            <td>${a.serviceName}</td>
+            <td>${badgeHtml}</td>
+            <td>${detailCell}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadSupportAndTickets() {
+      const pub = await fetch('/api/public/home').then((r) => r.json()).catch(() => ({}));
+      const waNum = pub.supportWhatsapp ? pub.supportWhatsapp : '-';
+      const emailAddr = pub.supportEmail ? pub.supportEmail : '-';
+      let html = `<strong>WhatsApp:</strong> <a href="https://wa.me/91${pub.supportWhatsapp}" target="_blank">${waNum}</a> &nbsp;&bull;&nbsp; `;
+      html += `<strong>Email:</strong> <a href="mailto:${pub.supportEmail}">${emailAddr}</a>`;
+      if (pub.supportPhone) {
+        html += ` &nbsp;&bull;&nbsp; <strong>Phone:</strong> <a href="tel:${pub.supportPhone}">${pub.supportPhone}</a>`;
+      }
+      if (pub.supportOtherName && pub.supportOtherUrl) {
+        html += ` &nbsp;&bull;&nbsp; <strong>${pub.supportOtherName}:</strong> <a href="${pub.supportOtherUrl}" target="_blank">Open Channel</a>`;
+      }
+      document.getElementById('supportChannelsBox').innerHTML = html;
+
+      const res = await window.PortalCommon.apiFetch('/api/tickets/my');
+      const tickets = res.tickets ? res.tickets : [];
+      document.getElementById('myTicketsBody').innerHTML = tickets.length ? tickets.map((t) => {
+        const badge = t.status === 'Completed'
+          ? 'badge-completed'
+          : (t.status === 'In Process' ? 'badge-applied' : 'badge-reupload');
+        const replyText = t.adminReply ? t.adminReply : 'Waiting for admin review...';
+        return `
+          <tr>
+            <td><strong>${t.ticketId}</strong></td>
+            <td>${t.subject}</td>
+            <td><span class="badge ${badge}">${t.status}</span></td>
+            <td>${replyText}</td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="4" style="color:var(--muted);">No tickets raised yet.</td></tr>';
+    }
+
+    document.getElementById('ticketForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('ticketMsg');
+      try {
+        const res = await window.PortalCommon.apiFetch('/api/tickets', {
+          method: 'POST',
+          body: JSON.stringify({
+            subject: document.getElementById('tSubject').value,
+            uniqueAppId: document.getElementById('tAppId').value,
+            message: document.getElementById('tMessage').value
+          })
+        });
+        msg.className = 'alert alert-success';
+        msg.textContent = res.message;
+        e.target.reset();
+        loadSupportAndTickets();
+      } catch (err) {
+        msg.className = 'alert alert-error';
+        msg.textContent = err.message;
+      }
+    });
+
+    initCustomerPanel();
+  </script>
+</body>
+</html>

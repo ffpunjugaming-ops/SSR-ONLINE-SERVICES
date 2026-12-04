@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Profile | Srikanth Online Seva</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h2>My Profile</h2>
+    <div class="nav-actions">
+      <a id="backDashBtn" href="/index.html" class="btn btn-outline btn-sm">&larr; Back to Dashboard</a>
+      <button class="btn-danger btn-sm" onclick="window.PortalCommon.logout()">Logout</button>
+    </div>
+  </header>
+
+  <main class="container" style="max-width:720px;">
+    <!-- Profile Details & Email Update -->
+    <section class="card">
+      <h3 style="margin-top:0;">Account Details</h3>
+      <div id="profMsg" class="alert hidden"></div>
+      <form id="profileForm">
+        <div class="grid-2">
+          <div>
+            <label>Full Name</label>
+            <input type="text" id="pName" required />
+          </div>
+          <div>
+            <label>Mobile Number</label>
+            <input type="text" id="pPhone" disabled style="background:#f1f5f9;" />
+          </div>
+          <div>
+            <label>Email Address</label>
+            <input type="email" id="pEmail" placeholder="Enter your email address" />
+          </div>
+          <div>
+            <label>Account Role</label>
+            <input type="text" id="pRole" disabled style="background:#f1f5f9; text-transform:capitalize;" />
+          </div>
+        </div>
+        <button type="submit" style="margin-top:16px;">Save Profile &amp; Email</button>
+      </form>
+    </section>
+
+    <!-- Change Password -->
+    <section class="card">
+      <h3 style="margin-top:0;">Change Password</h3>
+      <div id="pwMsg" class="alert hidden"></div>
+      <form id="passwordForm">
+        <label>Current Password *</label>
+        <input type="password" id="curPw" required />
+
+        <label>New Password (min 6 characters) *</label>
+        <input type="password" id="newPw" minlength="6" required />
+
+        <label>Confirm New Password *</label>
+        <input type="password" id="confPw" minlength="6" required />
+
+        <button type="submit" class="btn-warning" style="margin-top:16px;">Update Password</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="/shared/theme-loader.js"></script>
+  <script>
+    const user = window.PortalCommon.getUser();
+    if (!user) {
+      window.location.href = '/auth/login.html';
+    } else {
+      document.getElementById('backDashBtn').href =
+        user.role === 'admin' ? '/admin/dashboard.html' : '/customer/dashboard.html';
+    }
+
+    async function loadProfile() {
+      const msg = document.getElementById('profMsg');
+      try {
+        const p = await window.PortalCommon.apiFetch('/api/auth/profile');
+        document.getElementById('pName').value = p.name || '';
+        document.getElementById('pPhone').value = p.phone || '';
+        document.getElementById('pEmail').value = p.email || '';
+        document.getElementById('pRole').value = p.role || '';
+      } catch (err) {
+        msg.className = 'alert alert-error';
+        msg.textContent = err.message || 'Could not load profile details.';
+      }
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('profMsg');
+      try {
+        const res = await window.PortalCommon.apiFetch('/api/auth/profile', {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: document.getElementById('pName').value.trim(),
+            email: document.getElementById('pEmail').value.trim()
+          })
+        });
+        msg.className = 'alert alert-success';
+        msg.textContent = res.message;
+      } catch (err) {
+        msg.className = 'alert alert-error';
+        msg.textContent = err.message;
+      }
+    });
+
+    document.getElementById('passwordForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('pwMsg');
+      const cur = document.getElementById('curPw').value;
+      const nw = document.getElementById('newPw').value;
+      const cf = document.getElementById('confPw').value;
+
+      if (nw !== cf) {
+        msg.className = 'alert alert-error';
+        msg.textContent = 'New password and confirm password do not match.';
+        return;
+      }
+
+      try {
+        const res = await window.PortalCommon.apiFetch('/api/auth/change-password', {
+          method: 'PUT',
+          body: JSON.stringify({ currentPassword: cur, newPassword: nw })
+        });
+        msg.className = 'alert alert-success';
+        msg.textContent = res.message;
+        e.target.reset();
+      } catch (err) {
+        msg.className = 'alert alert-error';
+        msg.textContent = err.message;
+      }
+    });
+
+    loadProfile();
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "serviceId": "SRV-PAN",
+  "serviceName": "PAN Card",
+  "prefix": "PANCARD",
+  "dobProofOptions": [
+    "Date of Birth Certificate",
+    "SSC Marks Memo",
+    "Ayushman Bharat Card (Health Card)",
+    "Voter ID",
+    "Others"
+  ],
+  "is_active": true
+}
